@@ -1,26 +1,25 @@
-# Installation and first run
+# FR3 software installation and network setup
 
-[Technical report](../README.md) · [Interfaces](interfaces.md) · [Test checklist](testing.md)
+[Technical report](../README.md) · [ROS 2 topics and timing](interfaces.md) · [Test results](testing.md)
 
-Start with one computer. Once you can reproduce the recorded joint reading, you can add a gamepad or put the two ROS nodes on separate boards. You only need access to a physical FR3 for the last, read-only check.
+You can run the replay and tests on one Linux computer. To check ROS 2 communication over Ethernet, use the [two-board setup](#raspberry-pi-and-jetson-setup). Only the [live feedback check](#live-joint-feedback) requires an FR3.
 
-## 1. Run the example on Linux
+## Offline replay and tests
 
-We tested with Python 3.13.12. Use Python 3.10 or later for the tests. The replay and tests use the standard library, including Linux-specific modules for the gamepad tests. Use an account with access to the private GitHub repository.
+Use Python 3.10 or newer. We ran the tests with Python 3.13.12. Both commands use the Python standard library.
 
 ```sh
-gh repo clone Reen06/TME441-FAIRINO-FR3
+git clone https://github.com/Reen06/TME441-FAIRINO-FR3.git
 cd TME441-FAIRINO-FR3
-python3 --version
 python3 station/replay.py
 python3 tests/run.py
 ```
 
-Run the rest of the commands from that repository root. You should see `Nonnegative` for the archived J1, `Negative` for the synthetic example and `OK` at the end of the tests. Compare your output with [our results](testing.md). Nothing in this step needs a pairing key, a Docker image or a network connection after cloning.
+Expect `Nonnegative` for the recorded J1 angle, `Negative` when the script reverses its sign and `OK` at the end of the [tests](testing.md#offline-tests). Run the remaining commands from the repository root.
 
-## 2. Check the USB gamepad separately
+## Logitech F310 input preview
 
-On a Linux desktop with Tk support, plug in the F310 in DirectInput mode. Check that your user can read the joystick device. If your distribution packages Tk separately, use its matching Python Tk package.
+Connect the F310 in DirectInput mode. You'll need a Linux desktop with Python Tk support and read access to the joystick device.
 
 ```sh
 python3 -c "import tkinter"
@@ -28,34 +27,34 @@ ls -l /dev/input/js*
 python3 gamepad/app.py
 ```
 
-1. On **Controller**, choose **Refresh**, select your joystick, then **Connect**. Watch the raw values while you move one stick and release it.
-2. On **Bindings**, choose **F310 selected joint**. Back on **Controller**, let the sticks rest, release the triggers and choose **Capture neutral**.
-3. On **Jog**, select J1. Try the triggers separately and compare them with the vertical stick. Return to the input monitor if you need to identify a button. You should see **Preview only** with the motion control disabled.
+1. Under **Controller**, click **Refresh**, select the joystick and click **Connect**. Move a stick and check the raw input values.
+2. Under **Bindings**, select **F310 selected joint**. Return to **Controller**, release both triggers, let the sticks center and click **Capture neutral**.
+3. Under **Jog**, select J1. Try each trigger separately, then move the vertical stick. The window should display **Preview only**.
 
-We store any profiles you save under `~/.config/tme441-fr3/gamepad/profiles`. An input value represents a request. For the arm's measured position use the ROS topic in step 5. We omitted the lab's motion commissioning files from this copy.
+The application saves profiles under `~/.config/tme441-fr3/gamepad/profiles`. The preview shows gamepad inputs. It can't send motion commands to the FR3.
 
-## 3. Prepare the two boards
+## Raspberry Pi and Jetson setup
 
-We used the following setup. You can keep an existing working installation.
+| Hardware | Software we used |
+| --- | --- |
+| Raspberry Pi 5 | 64-bit Debian 13, Docker 29.7.2 |
+| Jetson Orin Nano | Ubuntu 22.04, L4T 36.5.2 |
+| Both boards | ROS 2 Jazzy and Fast DDS in ARM64 Docker containers |
+| FR3 V6 control box | Web v3.9.7, controller V3.9.33-QX |
 
-| Device | Our environment | What you need for the exercise |
-| --- | --- | --- |
-| Raspberry Pi 5 | 64-bit Debian 13, Docker 29.7.2 | Linux, wired Ethernet, Python 3, `iproute2` and Docker Engine |
-| Jetson Orin Nano | Ubuntu 22.04, L4T 36.5.2 | The same host tools and an ARM64 ROS image. The small classifier runs on the CPU. |
-| Both ROS containers | ROS 2 Jazzy, Fast DDS | `rclpy`, `rmw_fastrtps_cpp`, `sensor_msgs`, `std_msgs` and the ROS topic CLI |
-| FAIRINO FR3 V6 | Web v3.9.7, controller V3.9.33-QX | Optional for read-only observation. Replay works with the control box disconnected. |
+For new boards, start with the [Raspberry Pi imaging guide](https://www.raspberrypi.com/documentation/computers/getting-started.html) and [Jetson Orin Nano setup guide](https://developer.nvidia.com/embedded/learn/get-started-jetson-orin-nano-devkit). Install Git, Python 3, `iproute2` and [Docker Engine](https://docs.docker.com/engine/install/) on both. Use a regular account with Docker access and clone the repository on each board.
 
-If you're starting with blank boards, follow the [Raspberry Pi imaging guide](https://www.raspberrypi.com/documentation/computers/getting-started.html) and the [Jetson Orin Nano quick start](https://developer.nvidia.com/embedded/learn/get-started-jetson-orin-nano-devkit) for your hardware. Follow the [Docker Engine installation instructions](https://docs.docker.com/engine/install/) for each host. Use a regular account already authorized to run Docker. Clone the repository on each board.
+### Ethernet addresses
 
-Connect both Ethernet ports to the LAN side of one isolated router or switch. Keep the exercise separate from an operating ROS cell. Use the wired connection's existing subnet or set the addresses on a new bench network through the host network settings. We use the following **example** addresses with a `/24` prefix.
+Connect the boards to the same isolated Ethernet switch or router. Keep this network separate from other operating robots. We use a `/24` subnet in the [example configuration](../config/board.example.json).
 
-| Device | Example IPv4 | Interface in our launcher |
+| Device | Example IPv4 address | Ethernet interface |
 | --- | --- | --- |
 | Pi | `192.168.10.100` | `eth0` |
 | Jetson | `192.168.10.101` | `enP8p1s0` |
-| Controller | `192.168.10.2` | Reserve the address during replay |
+| FR3 control box | `192.168.10.2` | Reserve this address during replay. |
 
-On both boards, run the following checks.
+Check the active addresses and make a local configuration file on each board.
 
 ```sh
 ip -br -4 address
@@ -64,13 +63,28 @@ docker image ls --no-trunc
 cp -n config/board.example.json config/board.local.json
 ```
 
-Edit `config/board.local.json` on each board. Set `role` to `pi` on one and `jetson` on the other. Keep `source` set to `replay` on both. Set all three addresses consistently and give the pair the same unused ROS domain (the example uses 73). If the physical port name differs, set the corresponding entry in `INTERFACES` in [the launcher](../containers/run.py). The launcher checks all three distinct addresses against the active subnet.
+Edit `config/board.local.json` on both boards.
 
-### Use a local Jazzy image
+- Set `role` to `pi` on the Pi and `jetson` on the Jetson.
+- Set `source` to `replay` on both.
+- Enter the same three distinct addresses in both files. All three must be on the wired subnet. Editing the file won't change the address assigned to the Ethernet port.
+- Use the same unused ROS domain on both boards. The example uses `73`.
 
-We pinned the full Docker image ID from our lab installation in [the example configuration](../config/board.example.json). This is a local image ID. You can't use it as a registry manifest digest. The launcher never downloads images.
+If your interface names differ from the table, update `INTERFACES` in [`containers/run.py`](../containers/run.py).
 
-If you have access to the lab image, you can export it on the source board and copy the archive over an approved channel to the other ARM64 board. Keep this archive outside the repository.
+### ROS 2 Docker image
+
+The launcher uses a locally installed image and never pulls one. We used an ARM64 build of `ros:jazzy-ros-base` with the standard ROS entrypoint. The `sha256:…` value in the example is the local image ID from our setup. You can't use that ID to pull an image from a registry.
+
+On each board, set `image` in `config/board.local.json` to the full ID shown by `docker image ls --no-trunc`. Check that the image includes Fast DDS, the ROS topic CLI and the Python message packages.
+
+```sh
+image=$(python3 -c 'import json; print(json.load(open("config/board.local.json"))["image"])')
+docker run --rm --pull=never --network=none "$image" bash -c \
+  'ros2 pkg prefix rmw_fastrtps_cpp && ros2 topic --help >/dev/null && python3 -c "import rclpy, sensor_msgs.msg, std_msgs.msg"'
+```
+
+If only one board has the image, export it there, transfer the archive to the other ARM64 board and load it. Keep the archive outside the repository.
 
 ```sh
 # On the source board with the lab image
@@ -84,69 +98,67 @@ docker image save -o "$HOME/fr3-jazzy.tar" "$image"
 docker image load -i "$HOME/fr3-jazzy.tar"
 ```
 
-For a separate installation, use a reviewed ARM64 build of `ros:jazzy-ros-base` with the usual ROS entrypoint and the packages above. Put the full `sha256:…` ID from `docker image ls --no-trunc` in `image` on each board. We haven't validated alternative images. You can check the local one before continuing.
+Check the image ID and repeat the package check on the receiving board. We haven't tested other images.
 
-```sh
-image=$(python3 -c 'import json; print(json.load(open("config/board.local.json"))["image"])')
-docker run --rm --pull=never --network=none "$image" bash -c \
-  'ros2 pkg prefix rmw_fastrtps_cpp && ros2 topic --help >/dev/null && python3 -c "import rclpy, sensor_msgs.msg, std_msgs.msg"'
-```
+### Pairing key
 
-### Pair the boards once
-
-We use the same 32 random bytes on the two boards for the classifier selection and result. Create a fresh key **once on the Pi**. The exclusive create prevents overwriting an existing key.
+The Pi and Jetson use the same key to verify classifier selections and results. Generate it **once on the Pi**. The command will stop if the key file already exists.
 
 ```sh
 (umask 077 && python3 -c 'import secrets; open("config/pair.key","xb").write(secrets.token_bytes(32))')
 ```
 
-Transfer that file privately to `config/pair.key` in the Jetson checkout with your normal authenticated file transfer tool. Keep it owned by the user who runs the launcher. On both boards run the following.
+Use an authenticated file transfer to copy `config/pair.key` to the same path on the Jetson. On each board, the account running the launcher must own the file. Run these checks on both boards.
 
 ```sh
 chmod 600 config/pair.key
 python3 containers/run.py --check
 ```
 
-Look for `Preflight passed` with the correct role and source. This checks local configuration, address, key file and image availability. Peer discovery and matching keys require a running pair. Both local files are ignored by Git. Keep the network isolated since the pairing key doesn't encrypt ROS traffic.
+`Preflight passed` confirms the local address, configuration, key file and Docker image. The boards still need to exchange messages to verify that the keys match. Git ignores both local files. The key doesn't encrypt ROS traffic.
 
-## 4. Run the two nodes in replay
+## ROS 2 replay over Ethernet
 
-Start the Jetson first, then the Pi. Run this in a foreground terminal on each board.
+Start the Jetson first, then the Pi. Leave this command running in a terminal on each board.
 
 ```sh
 python3 containers/run.py
 ```
 
-The launcher generates the Fast DDS profile, uses host networking and mounts the example data, station code, profile and key read-only. The Pi should print `replay published` and the Jetson should print `replay accepted`. After the first exchange, look for `replay verified receipt` with a `Nonnegative` result on the Pi. The first receipt can have an empty result while the example loads.
+The launcher uses host networking and mounts the station code, data, Fast DDS profile and key read-only. Look for `replay published` on the Pi and `replay accepted` on the Jetson. The first reply can be empty while the classifier loads. Subsequent replies should show `replay verified receipt` and `Nonnegative` on the Pi.
 
-In a second Pi terminal, inspect one publication.
+In a second Pi terminal, read one message.
 
 ```sh
 docker exec tme441-fr3 bash -lc \
   'source /opt/ros/jazzy/setup.bash && ros2 topic echo /replay/fr3/joint_states sensor_msgs/msg/JointState --qos-reliability best_effort --once'
 ```
 
-Compare the names and positions with [our YAML](../examples/joint-state.yaml). The pose stays fixed while the header time and observation sequence advance. End each foreground process with **Ctrl+C**. If a container remains, use `docker stop tme441-fr3` on that board.
+Compare the joint names and positions with the [sample JointState](../examples/joint-state.yaml). Replay sends the same pose repeatedly, so the angles stay fixed while the timestamp and sequence number advance.
 
-## 5. Observe an existing lab setup
+Press **Ctrl+C** in each launcher terminal to stop the containers. If one stays running, use `docker stop tme441-fr3` on that board.
 
-Only use this step on a compatible, authorized setup with the lab operator present. Leave the gamepad preview separate. The observer has no command topic or controller write operation.
+## Live joint feedback
 
-Stop both replay containers. Check the controller address against the lab configuration. Give the pair its own unused domain and make sure no other station is publishing on it. Set `source` to `live` in both local files, repeat the preflight and start both nodes as in step 4. Only the Pi receives the controller address. It queries the controller over TCP port 20003. The XML-RPC calls use Python's standard library.
+Use a configured FR3 with the lab operator present. The bridge only reads controller data. It has no motion command topic.
+
+1. Stop both replay containers. Confirm the control box address and check that no other station is publishing on your ROS domain.
+2. Set `source` to `live` on both boards. Run `python3 containers/run.py --check`, then `python3 containers/run.py` on the Jetson and Pi. Only the Pi queries the control box, using XML-RPC on TCP port 20003.
+3. In a second Pi terminal, read the live topic.
 
 ```sh
 docker exec tme441-fr3 bash -lc \
   'source /opt/ros/jazzy/setup.bash && ros2 topic echo /fr3/joint_states sensor_msgs/msg/JointState --qos-reliability best_effort --once'
 ```
 
-Check the six positions against the controller display using radians = degrees × π / 180. Expect values for the current pose. If you see `no fresh joints`, stop here and check the controller connection. Return both files to `replay` when you're done.
+Compare each position with the angle on the controller display multiplied by π/180. If the Pi prints `no fresh joints`, check the controller connection before proceeding. Stop both containers and set `source` back to `replay` when you're done.
 
-## When the boards do not connect
+## Connection troubleshooting
 
-| Symptom | What to check |
+| Symptom | Check |
 | --- | --- |
-| Waiting for the configured Ethernet address | Use `ip -br -4 address`. We found two saved Pi Ethernet profiles and the active address differed from the one the station expected. Check `ip route get 192.168.10.101` on the Pi with your Jetson address substituted. Verify the wired device and source IP before looking at DDS. |
-| Pi publishes, Jetson stays quiet | Confirm the same source, domain and peer addresses. Check the XML for the active local interface and explicit peers. We removed an empty multicast list after a parser error. See the [Fast DDS discovery example](https://fast-dds.docs.eprosima.com/en/2.14.x/fastdds/use_cases/wifi/disable_multicast.html). |
-| `Transport receipt only` | Check that you transferred the same key. Generating a key on each board produces two different keys. |
-| Receipt arrives but there is no new JointState | Check the source, controller availability and sample age. A working Ethernet link can coexist with a stale pose. |
-| The ROS CLI waits indefinitely | Check the `/replay` prefix, best-effort subscription and the Pi's publication log. Use Ctrl+C to exit the CLI. |
+| Ethernet address mismatch | Run `ip -br -4 address`. On the Pi, run `ip route get 192.168.10.101` with your Jetson address. Check the selected port and source address against the configuration. |
+| Pi publishes but the Jetson receives nothing | Compare the source, domain, wired addresses and peer entries. Check the [Fast DDS profile](../config/fastdds.xml.in) against the [discovery example](https://fast-dds.docs.eprosima.com/en/2.14.x/fastdds/use_cases/wifi/disable_multicast.html). |
+| `Transport receipt only` | Confirm that both boards use the same key. Generating a key on each board produces two different keys. |
+| Replies arrive but joint positions stop updating | Check the controller connection and sample age. The Jetson can reply while the FR3 is offline. |
+| `ros2 topic echo` keeps waiting | Check the Pi's publication log, the best-effort subscription and whether the topic needs the `/replay` prefix. |

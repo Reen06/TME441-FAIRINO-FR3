@@ -1,40 +1,49 @@
-# How we tested the system
+# FR3 hardware tests and offline verification
 
-[Technical report](../README.md) · [Installation](installation.md) · [Demonstration guide](demonstration.md)
+[Technical report](../README.md) · [Installation](installation.md) · [Joint motion demonstration](demonstration.md)
 
-We started at the arm and worked outward. First we looked for a changing joint value. Then we checked the data format, the network link and the result on the way back. Here we separate the measurements we made in the lab from the tests you can repeat with this checkout.
+## Joint motion and position feedback
 
-## What we observed in the lab
+We selected one joint on the Pi, moved it with the F310 and watched the corresponding angle change on screen. We verified the movement visually. We didn't record the trigger input and joint position on a common time base, so we can't calculate the arm's response time from this test.
 
-| Test | How we checked it | Result and limit |
-| --- | --- | --- |
-| Manual motion and feedback | We selected one joint on the Pi, moved it with the gamepad and watched the measured angle on screen. | The joint and its displayed value changed. We made a qualitative check. We didn't record synchronized command and encoder timestamps. |
-| Joint conversion | We saved a [six-angle reading](../examples/reading.json) from the Pi and checked the name order, units and status. | J1 was 0.27819349 rad, equivalent to approximately 15.93931°. The recorded error pair was `[0, 0]`. |
-| Local network | On November 19, 2026 we blocked outbound Wi-Fi on both boards and sampled status roughly every two seconds for about 44 seconds. | [22 of 22 checks on each board](../examples/isolation.csv) showed fresh data and an active link. Intermittent loss between checks could go undetected. |
-| Round trip | We took the most recent receipt time visible at each Pi check in the same run. | The median of the 22 values was 1.95 ms and the maximum was 2.25 ms. These are application-level round trips from one short run. |
-| Controller interruption | We interrupted the controller connection while leaving the board-to-board link available, then restored it. | Both boards distinguished old data from a lost network link. See the table below. |
-| Jetson computation | We selected the joint-drift observer and then a fixed classifier, checked the returning result on the Pi and unloaded both. | The drift check returned joint 1 at 0.0° relative to its reference. The classifier returned `Positive` at 1.0. We used zero weights and a bias of one for this transport check. |
+In a [saved reading](../examples/reading.json), J1 measured 0.27819349 rad, or about 15.93931°. The controller reported `[0, 0]` for its two error codes. The file contains a single pose, so it doesn't show how far the arm moved.
 
-### Controller interruption
+## Ethernet tests
 
-We kept [the six status samples](../examples/feedback-loss.csv) so you can compare both boards. Ages are seconds since the most recent angle read, rounded to milliseconds.
+On November 19, 2026, we blocked outbound Wi-Fi traffic on both boards for about 44 seconds. We sampled each board roughly every 2 seconds. [All 22 samples per board](../examples/isolation.csv) showed recent joint data and an active link.
 
-| Stage | Pi age | Jetson age | Fresh on both | Link online on both |
+At each check, we recorded the most recent round-trip time from the Pi to the Jetson and back. The median was **1.95 ms** and the maximum was **2.25 ms**. We only sampled 22 replies, so we could have missed a delay or a dropped message between checks.
+
+### Controller disconnection
+
+We interrupted the Pi's connection to the FR3 while leaving the Ethernet connection between boards intact. The [recorded sample ages](../examples/feedback-loss.csv) show how old the last angle measurement was at each check.
+
+| Stage | Pi age (s) | Jetson age (s) | Current on both boards | Pi and Jetson connected |
 | --- | ---: | ---: | --- | --- |
 | Before interruption | 0.483 | 0.485 | Yes | Yes |
 | Controller unavailable | 6.030 | 6.031 | No | Yes |
 | After recovery | 0.460 | 0.461 | Yes | Yes |
 
-The 6.030 s entry is the age at one check. Our freshness threshold is 3 s and a failed query also invalidates the reading. You can't infer the exact detection delay from these three snapshots.
+At the middle check, the Pi's last reading was 6.030 seconds old. The bridge flags a failed query immediately and expires a reading after 3 seconds. We didn't measure the exact time it took to detect the interruption.
 
-## What you can repeat offline
+### Jetson results
+
+We loaded the joint drift calculation and got a change of 0.0° on J1 relative to its reference position. We then loaded a classifier with zero weights and a bias of one. The Pi received `Positive` with a score of `1.0`. We confirmed that both could be unloaded. The fixed score let us check communication before testing a result that depended on the joint angles.
+
+### Hardware status
+
+During a later check with the arm offline, the Pi had two saved Ethernet profiles. Its active address differed from the station configuration, and we couldn't reach the Jetson through the Pi. We haven't repeated the hardware tests with the [launcher in this repository](../containers/run.py). If you're setting up the boards, [check the active Ethernet address](installation.md#connection-troubleshooting) first.
+
+## Offline tests
 
 ```sh
 python3 station/replay.py
 python3 tests/run.py
 ```
 
-We ran **94 tests** on Linux with Python 3.13.12. The test runner uses simulated devices, local test connections and an in-memory substitute for ROS callbacks. The expected replay output includes the following lines.
+All 94 tests passed on Linux with Python 3.13.12. They use simulated devices, local connections and ROS callbacks with a simulated message bus. They don't test the physical gamepad, Docker networking, DDS discovery or the arm.
+
+The replay should print these lines.
 
 ```text
 J1: 15.93931 deg -> 0.278193 rad
@@ -44,25 +53,22 @@ Synthetic reversed J1: {'label': 'Negative', 'score': -0.278193}
 Simulated loss | link online, joint publication suppressed, no result
 ```
 
-We intentionally change only J1 for the second case. If we accidentally read J2, flipping J1 would leave the result unchanged. We then mark the controller unavailable. The edge should still answer, but it should return no current classification.
+We reversed only J1 in the second case. If the code read J2 by mistake, we'd get the same score both times. In the last case, we simulated a failed controller read and checked that the Jetson could still reply without returning a classification.
 
-| If you want to check… | Start here |
+| Test files | Coverage |
 | --- | --- |
-| Input mapping, neutral handling and conflicting inputs | [Gamepad session tests](../tests/test_core.py) |
-| Jog requests, release and simulated driver behavior | [Driver tests](../tests/test_driver.py) and [held-jog tests](../tests/test_gamepad_sweep.py) |
-| Wrong units, invalid lengths, nonfinite numbers, old readings and duplicate receipts | [Station tests](../tests/test_station.py) |
-| Classifier selection, weight validation and expiry | [Policy tests](../tests/test_policy.py) |
-| Recorded angles, topic separation, ROS callbacks and container configuration | [Course tests](../tests/test_course.py) |
+| [Gamepad](../tests/test_core.py) | Input mapping, neutral position and conflicting inputs |
+| [Driver](../tests/test_driver.py) and [held jog](../tests/test_gamepad_sweep.py) | Jog requests, release and simulated controller responses |
+| [Station](../tests/test_station.py) | Angle conversion, invalid readings, sample age and duplicate replies |
+| [Classifier](../tests/test_policy.py) | Model selection, weights and expiration |
+| [Integration](../tests/test_course.py) | Recorded angles, ROS callbacks, replay topics and container settings |
 
-## How to check a new installation
+## Installation checks
 
-Follow the [installation guide](installation.md) in order. Record the software revision with `git rev-parse --short HEAD`, the board roles, image ID, source and date. Keep keys and private network details out of your notes.
+Record the date, revision (`git rev-parse --short HEAD`), image ID, board roles and source mode for each run.
 
-1. **Input.** In preview, check neutral, each trigger separately and return to neutral. Confirm that the displayed input follows the device.
-2. **Pi publisher.** Run replay on the Pi. Compare six names, six positions and the frame with [the example](../examples/joint-state.yaml). Allow rounding to six decimal places. Expect different timestamps.
-3. **Jetson subscriber.** Check that accepted sequence numbers advance. Look for the same sequence in a Pi receipt. With best-effort delivery a gap is possible.
-4. **Result.** Wait for a verified result with the archived J1. If the link is active but a verified result never appears, check the shared key and the selected example.
-5. **Independent paths.** During replay only, stop the Jetson exercise container. Confirm that the Pi keeps publishing while receipts stop. Restart the Jetson and check that verified replies resume.
-6. **Live observation, if available.** With the lab operator and existing setup, compare one measured angle with the controller display. Confirm the joint index and units before recording the [demonstration](demonstration.md).
-
-We haven't run this packaged launcher on the two boards or repeated physical motion since preparing this checkout. The original station used a local display and a commissioned gamepad application. We replaced that deployment setup with a foreground launcher, replay mode and a preview-only gamepad entry point. The offline tests don't exercise the physical gamepad, Docker networking, DDS discovery or the FR3 itself.
+1. **Gamepad.** Check both triggers separately and confirm the preview returns to neutral when you release them.
+2. **Pi.** In replay, compare the frame, six names and six positions with the [sample JointState](../examples/joint-state.yaml). Compare positions to six decimal places. The timestamps will differ.
+3. **Jetson.** Match an accepted sequence number to a verified Pi reply. Expect `Nonnegative` for the recorded pose.
+4. **Link loss.** During replay, stop the Jetson container. The Pi should keep publishing while replies stop. Restart the Jetson container and check that verified replies resume.
+5. **FR3.** With the lab operator present, compare a live joint angle with the controller display. Check the joint index and units before recording the [demonstration](demonstration.md).

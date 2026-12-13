@@ -1,30 +1,30 @@
-# Control and feedback for a six-axis robotic arm
+# FAIRINO FR3 gamepad control and ROS 2 joint feedback
 
-**TME 441 · Extra labor technical report**
+**TME 441 extra labor technical report** · Braeden Cavelti and Dante Gallardo
 
-Braeden Cavelti and Dante Gallardo
+We used a Logitech F310 gamepad and a Raspberry Pi 5 to move one joint at a time on a six-axis FAIRINO FR3. As we moved the arm, we could see the measured angle change on the Pi. We sent all six angles over Ethernet to a Jetson Orin Nano, which ran a simple classifier and sent the result back to the Pi.
 
-We could see the FAIRINO FR3 move when we pressed the gamepad. What would a program on a second computer see? To answer that, we followed one joint from the arm's controller to a Raspberry Pi 5, across an Ethernet cable to a Jetson Orin Nano, and back to the Pi as a computed result.
+We kept the motion commands and position feedback separate. The trigger tells us which direction we asked the joint to turn. The angle from the FR3 control box tells us where the joint actually is.
 
-The most useful test came when we interrupted the Pi's access to the controller. The Jetson kept answering. When the last joint reading was six seconds old, both boards flagged it as stale. That gave us two separate things to check whenever the arm appeared to stand still. **Are the computers talking, and when did we last hear from the arm?**
+[Installation](docs/installation.md) · [ROS 2 topics and timing](docs/interfaces.md) · [Test results](docs/testing.md) · [Joint motion demonstration](docs/demonstration.md) · [Contributions](#project-contributions)
 
-[Installation and first run](docs/installation.md) · [Interfaces and timing](docs/interfaces.md) · [Tests and results](docs/testing.md) · [Demonstration guide](docs/demonstration.md) · [Our contributions](#how-we-divided-the-work)
+## Offline replay
 
-## Try one reading
-
-If you have access to this private repository, you can follow the measurement on a Linux computer with Python 3.10 or newer. You can skip the clone step if you already have a copy.
+You can run the feedback code on Linux with Python 3.10 or newer. The replay uses [one pose we recorded on the FR3](examples/reading.json) and runs both sides of the exchange on your computer. It doesn't require ROS, Docker or the arm.
 
 ```sh
-gh repo clone Reen06/TME441-FAIRINO-FR3
+git clone https://github.com/Reen06/TME441-FAIRINO-FR3.git
 cd TME441-FAIRINO-FR3
 python3 station/replay.py
 ```
 
-Look for `J1: 15.93931 deg -> 0.278193 rad`. We start with [one recorded pose](examples/reading.json), reverse the sign of J1 in a separate synthetic example, then simulate a missing reading. Both ends of this exchange run in memory. You can repeat it without Docker, ROS or a robot.
+The first joint should read `J1: 15.93931 deg -> 0.278193 rad`. The script then reverses the sign of J1 in a copy of the data and simulates a loss of feedback.
 
-## What we connected
+The included gamepad application is **preview only**. You can check the inputs without moving the arm. The ROS bridge can also [read live joint angles](docs/installation.md#live-joint-feedback) from a configured FR3.
 
-We flashed and configured the Pi, learned the Jetson flashing process and put both boards and the FR3 control box on the same local Ethernet network. We ran our ROS 2 Jazzy nodes in Docker so we could use the same ROS interfaces across two different host operating systems. We kept the USB gamepad application on the Pi desktop.
+## Hardware and network layout
+
+We connected the Pi, Jetson and FR3 control box to the same Ethernet router. The Pi ran Debian and the Jetson ran Ubuntu. Docker let us run ROS 2 Jazzy on both boards while the gamepad application ran directly on the Pi desktop.
 
 ```mermaid
 flowchart LR
@@ -34,7 +34,7 @@ flowchart LR
         read["Read-only ROS 2 bridge"]
         result["Receipt check"]
     end
-    ui -->|Jog and stop requests| box["FR3 control box"]
+    ui -->|Jog and stop in the lab| box["FR3 control box"]
     box <-->|Drive and joint feedback| arm["Six-axis arm"]
     box -->|Six measured angles in degrees| read
     read -->|JointState in radians| display["ROS 2 observer"]
@@ -45,59 +45,49 @@ flowchart LR
     model -->|Sequence and result| result
 ```
 
-*Figure 1. Our lab setup.* The command path ends at the FAIRINO controller. The return arrow from the Jetson ends at a receipt check on the Pi. We kept the classifier out of the motion path.
+### Gamepad control
 
-### From the gamepad to a request
+We selected a joint on the Pi and used the right and left triggers to jog it in opposite directions. We also mapped the vertical stick to the selected joint. Moving one joint at a time made it easy to check that the right value changed on screen.
 
-We wanted to move one joint at a time so we could tell which number on screen should change. With the Logitech F310 selected-joint layout, we picked a joint in the Pi application. The right and left triggers represented opposite directions. We also mapped the vertical stick to that joint. The mapping mattered because Linux reports a button or an axis index, while the controller needs a joint number and a direction.
+The [input reader](gamepad/reader.py) maps the F310 buttons and axes. [`Session`](gamepad/core.py) checks for neutral and rejects conflicting inputs, like pressing both triggers at once. In the lab, the [jog adapter](gamepad/gamepad_sweep.py) and [driver](gamepad/driver.py) sent the [FAIRINO jog and stop commands](https://fairino-doc-en.readthedocs.io/3.9.7/SDKManual/PythonRobotMovement.html) as we pressed and released a trigger.
 
-Our [reader](gamepad/reader.py) resolves those input codes. [Session](gamepad/core.py) tracks which joint we selected, checks the input against neutral and turns a held input into a jog request. The [manual jog adapter](gamepad/gamepad_sweep.py) and [driver](gamepad/driver.py) handle the controller interaction, including the stop request on release. We used the [FAIRINO motion reference](https://fairino-doc-en.readthedocs.io/3.9.7/SDKManual/PythonRobotMovement.html) to interpret the jog calls.
+### ROS 2 joint feedback
 
-In the lab we moved a joint with the gamepad and watched its measured value change. For this course copy we kept the input preview and the driver code with its simulated controller tests. We left the commissioned identity, machine settings and motion launcher on the lab system. **The included gamepad application runs in preview only.** You can inspect the input while the arm is offline.
+We used the [FAIRINO SDK documentation](https://fairino-doc-en.readthedocs.io/3.9.7/SDKManual/PythonRobotStatusInquiry.html) to find `GetActualJointPosDegree(1)`. Our [Python bridge](station/station.py) calls it over XML-RPC. The first value in the response is a status code. A successful read starts with zero, so if we copied the first six values directly, J1 would always read zero and we'd leave out J6.
 
-### How J1 became `position[0]`
+We remove the status code, check for six finite values and convert each angle to radians in J1 through J6 order. Here's the conversion for J1 in our [sample message](examples/joint-state.yaml).
 
-The gamepad tells us what we asked for. To find out where the arm actually was, we queried the control box separately. We used the [FAIRINO SDK status documentation](https://fairino-doc-en.readthedocs.io/3.9.7/SDKManual/PythonRobotStatusInquiry.html) to identify the measured angle call. Our Python bridge calls that controller interface directly over XML-RPC.
+```text
+15.9393129° × π / 180° ≈ 0.27819349 rad
+```
 
-1. In [`poll_robot`](station/station.py) we call `GetActualJointPosDegree(1)`. We check the controller's return code and remove it before indexing the six angles. Keeping that leading zero would put a success code in J1's slot.
-2. We check for six finite numbers in J1–J6 order. For each angle we multiply degrees by π/180. For J1 in our example, `15.9393129 × π / 180 ≈ 0.27819349` radians.
-3. In [`joint_message`](station/exchange.py) we pair `name[0] = "j1"` with `position[0] = 0.27819349…`. We keep negative angles and leave velocity and effort empty because we didn't measure them in this message. You can compare all six entries with our [sample JointState](examples/joint-state.yaml) and the [ROS 2 message definition](https://github.com/ros2/common_interfaces/blob/jazzy/sensor_msgs/msg/JointState.msg).
+We recorded the angles in radians and calculated the degree values from that recording for the replay. In [`joint_message`](station/exchange.py), `name[0]` is `j1` and `position[0]` is the angle in radians. We left velocity and effort empty in the [ROS 2 JointState](https://github.com/ros2/common_interfaces/blob/jazzy/sensor_msgs/msg/JointState.msg) because we only measured position.
 
-We saved the original radians and Pi receive time. We calculated the example degrees back from those radians so you can exercise the conversion. The zero header stamp in the YAML stands in for a publication time we didn't record.
+### Jetson classifier
 
-### What came back from the Jetson
+We published a standard `JointState` for ROS tools and a second message with the same angles, sample age, controller status and sequence number. The Jetson subscribed to the second message and returned the sequence number with its result. That let us match each reply to the reading we sent.
 
-We published the same positions two ways. A standard `JointState` lets you use ROS tools directly. A second message carries the sample age, sequence number and controller status along with the positions. We subscribed to that second message on the Jetson so we could link each response to a particular observation.
+In the lab we set all six weights to zero and the bias to one. We expected `Positive` with a score of `1.0` every time, which is what we received on the Pi. That checked the return path, but we could have mixed up the joint order and still gotten the same answer. The [replay classifier](examples/classifier.json) uses only J1, so changing its sign should change the result.
 
-During commissioning we loaded a small linear classifier with six zero weights and a bias of one. We received `Positive` with a score of `1.0` back on the Pi and confirmed that we could unload it. That constant answer checked loading, evaluation and communication. It couldn't tell us if we'd swapped joints. We therefore included a [second example](examples/classifier.json) in this repository. It uses J1 alone, so reversing J1 changes the label. Neither experiment establishes that a learned motion policy can control the arm.
+## Ethernet and feedback tests
 
-## Where we got stuck
+Fast DDS initially rejected an empty multicast locator list in our configuration. We removed that entry, specified the wired and loopback addresses and added the other board as a peer in the [Fast DDS profile](config/fastdds.xml.in).
 
-We had Ethernet connectivity but ran into trouble configuring ROS discovery. Fast DDS rejected an empty multicast locator list in our XML. We removed that element, specified the local wired address and loopback, and listed the other board as an initial peer. You can see the resulting [transport profile](config/fastdds.xml.in). We then blocked both Wi-Fi uplinks during a short test to see whether the two boards still exchanged data over the wired network.
+To check whether the boards were still relying on Wi-Fi, we blocked outbound Wi-Fi traffic on both. [All 22 checks on each board](examples/isolation.csv) showed current joint data and an active connection. The median round trip from the Pi to the Jetson and back was **1.95 ms**. We measured that time between sending an observation and receiving its reply. We didn't measure how quickly the arm responded to the gamepad.
 
-| What we checked on November 19, 2026 | What we observed |
-| --- | --- |
-| [Wi-Fi uplinks blocked](examples/isolation.csv) | All 22 checks on each board showed recent joint data and an active link. |
-| Pi observation to Jetson receipt | Median 1.95 ms, maximum 2.25 ms over the 22 Pi samples. This measures the return trip of a message. We did not measure motor response time. |
-| [Controller access interrupted and restored](examples/feedback-loss.csv) | The Pi sample age went from 0.483 s to 6.030 s to 0.460 s. Both boards marked the middle reading stale and kept reporting the link online. |
+When we [interrupted communication with the FR3](examples/feedback-loss.csv), the Jetson kept replying. Both boards flagged the last reading as stale. That's why we check the age of the joint data separately from the network connection.
 
-Those results describe our lab runs. In a later preflight with the arm offline, the Pi's active Ethernet address differed from the saved station configuration and we couldn't reach the Jetson through the Pi. We haven't repeated the hardware run since then. [Our troubleshooting checklist](docs/installation.md#when-the-boards-do-not-connect) starts with the address actually assigned to the cable.
+## Project contributions
 
-## Demonstrating the result
-
-We want you to see the gamepad, the arm and the measured angle in one take. Our [demonstration guide](docs/demonstration.md) explains what to watch for. The video and lab photographs are still pending. Until then, you can use the [recorded pose](examples/reading.json) to follow the numbers.
-
-## How we divided the work
-
-We learned to bring up the boards together, worked through the Jetson Orin Nano flashing process, and practiced running containers and tracing messages across a local network. We split the implementation into complementary parts.
+We worked through the Jetson Orin Nano flashing process together, set up Docker containers and traced ROS messages between the two boards.
 
 | Team member | Main contributions |
 | --- | --- |
-| [Dante Gallardo](https://github.com/danteg55) | FAIRINO SDK research and the original documentation for Pi-to-controller communication. MuJoCo model selection, initial simulation runs and exploration of the arm in simulation. |
-| [Braeden Cavelti](https://github.com/Reen06) | Pi setup, the FAIRINO bridge and gamepad integration, ROS 2 and Docker configuration, Jetson return path, hardware checks and initial MuJoCo environment setup. |
+| [Dante Gallardo](https://github.com/danteg55) | Researched communication between the Pi and FR3, located the SDK and controller documentation we used to build the bridge, found the arm model and ran the initial MuJoCo simulations. |
+| [Braeden Cavelti](https://github.com/Reen06) | Configured the Pi, wrote the FAIRINO bridge, integrated the gamepad, set up ROS 2 communication and the Jetson classifier, tested the hardware and installed MuJoCo. |
 
-The SDK research gave us the starting point for the bridge. The simulation gave us a separate place to study the arm while the physical setup was unavailable. We haven't included the external model assets in this repository.
+## MuJoCo and future work
 
-## Where we'd take it next
+We got the arm model running in MuJoCo. The model files are separate from this repository. Our next check would be to load the six recorded angles and compare the simulated pose with the physical arm. That would help us catch a reversed joint or an offset in the model before training a motion policy.
 
-Our first comparison would be to put the six measured angles into MuJoCo and check the joint order, signs and zero offsets against the physical arm. Before trying to reach a target, we'd also need to calibrate the depth camera's pose relative to the robot base and check the transformed coordinates against known points. That would give us a way to evaluate inverse kinematics and, later, trained policies in simulation. The work we can demonstrate today is manual control in the lab, measured feedback and a result returned from the second board.
+To have the arm reach an object, we'd need to calibrate the depth camera relative to the robot base. We could then convert the object's location into the robot's coordinate system and use inverse kinematics to calculate the joint angles.

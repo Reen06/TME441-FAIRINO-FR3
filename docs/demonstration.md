@@ -1,26 +1,29 @@
-# Demonstrating one joint
+# Single-joint motion and position feedback
 
 [Technical report](../README.md) · [Sample JointState](../examples/joint-state.yaml) · [Test results](testing.md)
 
-Our goal for the clip is to show the request, physical response and measured angle in the same take. The recording and photographs are still pending. The saved pose in this repository is a reference for reading the display.
+We checked the gamepad mapping by moving one joint and watching the corresponding angle on the Pi. For J1, the value to watch is `position[0]` in `/fr3/joint_states`. The controller displays degrees and ROS reports radians.
 
-## What to put in frame
+## Demonstration procedure
 
-For a 30–60 second clip, use the existing commissioned lab setup with an authorized operator. Keep the camera outside the work area. Frame the controller in the foreground, the relevant part of the arm and a legible display of the measured position. A synchronized screen recording works if the numbers are too small in the wide shot. The preview application in this repository cannot move the arm.
+Use the lab's configured motion controls with an authorized operator. The gamepad preview in this repository can't move the arm. Keep the camera outside the work area and frame the gamepad, the selected joint and the angle display together. If the display is hard to read, use a synchronized screen recording.
 
-| Time | What we'll show | Suggested narration |
-| --- | --- | --- |
-| 0–10 s | The selected joint, the stationary arm and its initial measured value. | “We selected one joint on the Pi. The number on screen comes from the arm's controller.” |
-| 10–30 s | One short movement on the commissioned setup. Keep the gamepad, arm and changing value visible together. | “Watch the same joint on the arm and in the list. We read its measured angle in degrees and publish it in radians.” |
-| 30–45 s | The settled position and the two measured values with units. | “When we released the control, the arm stopped. We can compare the new angle with the one we started from.” |
-| Optional final seconds | A matching observation and receipt sequence if the Jetson is connected. | “We sent the measured pose to the Jetson and checked which observation its reply belongs to.” |
+A 30–60 second clip is enough for one joint.
 
-Use the actual joint name and values from the take. For example, J1 is the first entry in the position array. If you're comparing the two readings, subtract the starting value from the ending value and multiply by 180/π to express the change in degrees.
+1. Show the selected joint and its initial angle with the arm at rest.
+2. Show one short movement and the corresponding change in the measured angle. Keep the same joint selected throughout.
+3. After the arm stops, show the final angle and units. If the Jetson is connected, match one observation sequence number to the reply on the Pi.
 
-## Photographs and review
+## Angular displacement
 
-- A wide shot can show how the gamepad, Pi, control box, arm and Jetson fit together.
-- A close-up can show the two Ethernet connections and board roles. Crop labels with credentials, addresses, serial numbers or personal information.
-- Check that the video shows live measurements. If you include a separate replay, label it clearly and keep it distinct from the physical run.
+For a short move that doesn't cross the angle wraparound point, subtract the starting position from the final position and convert the difference to degrees.
 
-While the arm is unavailable, you can run `python3 station/replay.py` and compare the six fields with the sample. That exercise covers conversion and message handling. We still need the physical clip to demonstrate movement.
+```text
+Change in angle (deg) = (final position in rad − initial position in rad) × 180 / π
+```
+
+Use both readings from the same run. The [recorded pose](../examples/reading.json) shows the joint order and units for one instant. It doesn't include a second reading for calculating displacement.
+
+## Lab photos
+
+A wide shot should show the arm, control box, gamepad and both boards. A close-up of the Ethernet connections makes it easier to follow the [network diagram](../README.md#hardware-and-network-layout). Crop out credentials, addresses, serial numbers and personal information before sharing.
