@@ -1,0 +1,7 @@
+stage,board,sample_age_s,fresh,edge_online
+before,pi,0.483,1,1
+before,jetson,0.485,1,1
+blocked,pi,6.03,0,1
+blocked,jetson,6.031,0,1
+recovered,pi,0.46,1,1
+recovered,jetson,0.461,1,1

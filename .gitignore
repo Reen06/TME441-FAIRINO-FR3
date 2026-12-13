@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.env
+*.local.*
+*.key
+.policy-link-key
+*.pem
+*.bag
+*.mcap
+*.db3
+.DS_Store
+.vscode/

@@ -1,0 +1,9 @@
+# Reconstructed from reading.json. We use a zero placeholder for the
+# unrecorded ROS publication stamp. Live messages use the Pi's ROS clock.
+header:
+  stamp: {sec: 0, nanosec: 0}
+  frame_id: fr3_base
+name: [j1, j2, j3, j4, j5, j6]
+position: [0.2781934910544981, -2.7810881835259247, -0.7775573952613496, -2.6912895557202443, 1.0395795393465286, -0.9807263160489361]
+velocity: []
+effort: []

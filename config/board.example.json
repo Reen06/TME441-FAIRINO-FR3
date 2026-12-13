@@ -1,0 +1,9 @@
+{
+  "role": "pi",
+  "source": "replay",
+  "pi": "192.168.10.100",
+  "jetson": "192.168.10.101",
+  "controller": "192.168.10.2",
+  "domain": 73,
+  "image": "sha256:eac11a5285beeb1e1884e71f7091c610e08452e823bfb3f43afaa334375325f6"
+}
