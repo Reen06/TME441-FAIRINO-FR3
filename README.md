@@ -1,4 +1,7 @@
-# FAIRINO FR3 gamepad control and ROS 2 joint feedback
+# FAIRINO FR3 Gamepad Control and ROS 2 Joint Feedback
+
+![FAIRINO FR3](docs/badges/fairino.png) ![Raspberry Pi 5](docs/badges/pi.png) ![Jetson Orin Nano](docs/badges/jetson.png) ![Logitech F310](docs/badges/f310.png)\
+![Python 3.10+](docs/badges/python.png) ![ROS 2 Jazzy](docs/badges/ros.png) ![Docker](docs/badges/docker.png) ![Fast DDS](docs/badges/fastdds.png) ![MuJoCo Simulation](docs/badges/mujoco.png)
 
 **TME 441 extra labor technical report** · Braeden Cavelti and Dante Gallardo
 
@@ -26,24 +29,9 @@ The included gamepad application is **preview only**. You can check the inputs w
 
 We connected the Pi, Jetson and FR3 control box to the same Ethernet router. The Pi ran Debian and the Jetson ran Ubuntu. Docker let us run ROS 2 Jazzy on both boards while the gamepad application ran directly on the Pi desktop.
 
-```mermaid
-flowchart LR
-    pad["USB gamepad"] -->|Linux input| ui
-    subgraph pi["Raspberry Pi 5"]
-        ui["Gamepad application"]
-        read["Read-only ROS 2 bridge"]
-        result["Receipt check"]
-    end
-    ui -->|Jog and stop in the lab| box["FR3 control box"]
-    box <-->|Drive and joint feedback| arm["Six-axis arm"]
-    box -->|Six measured angles in degrees| read
-    read -->|JointState in radians| display["ROS 2 observer"]
-    subgraph edge["Jetson Orin Nano"]
-        model["Observation subscriber and classifier"]
-    end
-    read -->|Observation over Ethernet| model
-    model -->|Sequence and result| result
-```
+<p align="center">
+  <img src="docs/diagrams/fr3-system.png" width="520" alt="The F310 sends input to the Pi. The Pi requests motion from the FR3 control box and reads six measured angles. Its ROS 2 bridge publishes JointState and sends observations to the Jetson, which returns a result and sequence number.">
+</p>
 
 ### Gamepad control
 

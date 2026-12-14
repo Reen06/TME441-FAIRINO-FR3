@@ -8,33 +8,11 @@ The Pi reads the joint angles whether the arm is moving or sitting still. We kep
 
 The [controller poll](../station/station.py) and [ROS 2 publisher](../station/ros_bridge.py) run independently, each about twice a second. If the controller takes longer to respond, the Pi can publish the same reading twice. Check `received_at` in the observations to spot a repeated reading.
 
-```mermaid
-sequenceDiagram
-    participant G as Gamepad app
-    participant C as FR3 control box
-    participant P as Pi station
-    participant V as ROS observer
-    participant J as Jetson
-    par Gamepad control in the lab
-        G->>C: Request a jog on one joint
-        G->>C: Request a stop on release
-    and Controller polling
-        loop About every 0.5 s
-            P->>C: GetActualJointPosDegree(1)
-            C-->>P: Status and six angles in degrees
-            P->>P: Check status and convert angles to radians
-        end
-    and ROS publication
-        loop Every 0.5 s
-            P->>J: Observation with session, sequence and age
-            opt Fresh sample
-                P-->>V: JointState with names and positions
-            end
-            J-->>P: Matching receipt and signed status
-            P->>P: Check sequence and verify report
-        end
-    end
-```
+The three exchanges below run independently. The Pi keeps polling the controller and publishing observations while we jog a joint and after we release the trigger.
+
+<p align="center">
+  <img src="diagrams/message-sequence.png" width="520" alt="The Pi sends jog and stop requests to the FR3, polls for six angles at about 2 Hz and publishes ROS 2 observations at 2 Hz. The Jetson replies to each observation.">
+</p>
 
 We didn't match individual jog commands to specific samples, so these messages can't tell us the delay between pressing a trigger and the arm starting to move.
 
@@ -65,19 +43,9 @@ During replay, each timer cycle feeds the same recorded pose back into the bridg
 
 If the controller read fails or the last sample is more than 3 seconds old, we keep the last angles for troubleshooting and stop publishing `JointState`. We still send the Jetson an observation marked stale. That way we can tell whether we've lost the controller connection or the connection between boards.
 
-```mermaid
-flowchart TD
-    S["Pi publication tick"] --> F{"Read succeeded and age at most 3 s?"}
-    F -->|Yes| A["Publish JointState and a fresh observation"]
-    F -->|No| B["Withhold JointState and mark observation stale"]
-    A --> C["Jetson evaluates the selected example"]
-    B --> D["Jetson clears the current result"]
-    C --> E["Return receipt with status"]
-    D --> E
-    E --> H{"Matching session and pending sequence within 3 s?"}
-    H -->|No| I["Discard receipt"]
-    H -->|Yes| L["Update link age and check signed report"]
-```
+<p align="center">
+  <img src="diagrams/feedback-checks.png" width="520" alt="Fresh samples produce a JointState. Stale samples clear the classifier result. In both cases the Jetson replies, and the Pi checks the session, pending sequence and three-second deadline before verifying the signed report.">
+</p>
 
 The Pi tracks up to 16 outstanding sequence numbers. It accepts a reply once, within 3 seconds, if the session and sequence match. A matching reply updates the link status even if the classifier report fails verification.
 
