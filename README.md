@@ -9,6 +9,10 @@ We used a Logitech F310 gamepad and a Raspberry Pi 5 to move one joint at a time
 
 We kept the motion commands and position feedback separate. The trigger tells us which direction we asked the joint to turn. The angle from the FR3 control box tells us where the joint actually is.
 
+![FR3 Station on the Raspberry Pi showing the measured arm pose, six joint angles and the upper arm highlighted in green.](docs/images/fr3-workcell-j2.png)
+
+*During testing, we selected J2 in FR3 Station. The green link shows the upper arm, and the highlighted reading on the right shows its measured angle of −143.68°.*
+
 [Installation](docs/installation.md) · [ROS 2 topics and timing](docs/interfaces.md) · [Test results](docs/testing.md) · [Joint motion demonstration](docs/demonstration.md) · [Contributions](#project-contributions)
 
 ## Offline replay
@@ -74,8 +78,18 @@ We worked through the Jetson Orin Nano flashing process together, set up Docker 
 | [Dante Gallardo](https://github.com/danteg55) | Researched communication between the Pi and FR3, located the SDK and controller documentation we used to build the bridge, found the arm model and ran the initial MuJoCo simulations. |
 | [Braeden Cavelti](https://github.com/Reen06) | Configured the Pi, wrote the FAIRINO bridge, integrated the gamepad, set up ROS 2 communication and the Jetson classifier, tested the hardware and installed MuJoCo. |
 
-## MuJoCo and future work
+## Ball transfer in MuJoCo
 
-We got the arm model running in MuJoCo. The model files are separate from this repository. Our next check would be to load the six recorded angles and compare the simulated pose with the physical arm. That would help us catch a reversed joint or an offset in the model before training a motion policy.
+We used the FR3 model in MuJoCo to simulate picking up a ball and placing it on a target. We replayed a policy our team trained with proximal policy optimization (PPO). The simulation combined the policy with inverse kinematics and a scripted routine for the final placement and release.
+
+| Grasp and transfer | Placement and release |
+| --- | --- |
+| ![The simulated FR3 gripper holds the orange ball above the floor.](docs/images/fr3-policy-grasp.png) | ![The orange ball rests at the target with the gripper open and clear of the ball.](docs/images/fr3-policy-place.png) |
+
+Both frames come from the same simulation run. We used the gamepad for our physical arm tests. The MuJoCo model and trained policy are separate from this repository.
+
+## Next steps for the physical arm
+
+Our next step is to load the six recorded joint angles into MuJoCo and compare the simulated pose with the physical arm. That would help us catch a reversed joint or an offset in the model before testing the policy on hardware.
 
 To have the arm reach an object, we'd need to calibrate the depth camera relative to the robot base. We could then convert the object's location into the robot's coordinate system and use inverse kinematics to calculate the joint angles.
