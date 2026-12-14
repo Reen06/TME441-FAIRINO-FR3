@@ -34,8 +34,10 @@ The included gamepad application is **preview only**. You can check the inputs w
 We connected the Pi, Jetson and FR3 control box to the same Ethernet router. The Pi ran Debian and the Jetson ran Ubuntu. Docker let us run ROS 2 Jazzy on both boards while the gamepad application ran directly on the Pi desktop.
 
 <p align="center">
-  <img src="docs/diagrams/fr3-system.png" width="520" alt="The F310 sends input to the Pi. The Pi requests motion from the FR3 control box and reads six measured angles. Its ROS 2 bridge publishes JointState and sends observations to the Jetson, which returns a result and sequence number.">
+  <img src="docs/diagrams/fr3-system.png" width="768" alt="The Pi sends gamepad commands to the FR3 controller, reads six joint angles and publishes them to ROS 2. The Jetson returns a classification for each fresh observation. Dashed arrows show how future programs could read joint positions and request motion through the Pi.">
 </p>
+
+The solid arrows show the connections we used in the lab. The dashed arrows show where we could connect other programs. A monitor can already read all six joint positions by subscribing to [`/fr3/joint_states`](docs/interfaces.md#topics). To let a motion planner send requests to the Pi, we'd need to add a command interface and decide how to handle competing requests from the planner and gamepad.
 
 ### Gamepad control
 
