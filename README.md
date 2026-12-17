@@ -7,13 +7,17 @@
 
 We used a Logitech F310 gamepad and a Raspberry Pi 5 to move one joint at a time on a six-axis FAIRINO FR3. As we moved the arm, we could see the measured angle change on the Pi. We sent all six angles over Ethernet to a Jetson Orin Nano, which ran a simple classifier and sent the result back to the Pi.
 
-We kept the motion commands and position feedback separate. The trigger tells us which direction we asked the joint to turn. The angle from the FR3 control box tells us where the joint actually is.
+## Gamepad demonstration
+
+**[Watch the FR3 demo on YouTube](https://youtu.be/8JsDLFkOSFU)** · [Sample ROS 2 joint state](examples/joint-state.yaml)
+
+When we pressed a trigger, we checked that the joint moving on the arm matched the angle changing on the Pi. The trigger set the direction of motion. We read the angle directly from the FR3 control box.
 
 ![FR3 Station on the Raspberry Pi showing the measured arm pose, six joint angles and the upper arm highlighted in green.](docs/images/fr3-workcell-j2.png)
 
 *During testing, we selected J2 in FR3 Station. The green link shows the upper arm, and the highlighted reading on the right shows its measured angle of −143.68°.*
 
-[Installation](docs/installation.md) · [ROS 2 topics and timing](docs/interfaces.md) · [Test results](docs/testing.md) · [Joint motion demonstration](docs/demonstration.md) · [Contributions](#project-contributions)
+[Installation](docs/installation.md) · [ROS 2 topics and timing](docs/interfaces.md) · [Test results](docs/testing.md) · [Reading the joint angles](docs/demonstration.md) · [Contributions](#project-contributions)
 
 ## Offline replay
 

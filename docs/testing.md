@@ -71,4 +71,4 @@ Record the date, revision (`git rev-parse --short HEAD`), image ID, board roles 
 2. **Pi.** In replay, compare the frame, six names and six positions with the [sample JointState](../examples/joint-state.yaml). Compare positions to six decimal places. The timestamps will differ.
 3. **Jetson.** Match an accepted sequence number to a verified Pi reply. Expect `Nonnegative` for the recorded pose.
 4. **Link loss.** During replay, stop the Jetson container. The Pi should keep publishing while replies stop. Restart the Jetson container and check that verified replies resume.
-5. **FR3.** With the lab operator present, compare a live joint angle with the controller display. Check the joint index and units before recording the [demonstration](demonstration.md).
+5. **FR3.** With the lab operator present, compare a live joint angle with the controller display. Use the [joint feedback guide](demonstration.md) to check the joint index and units.
